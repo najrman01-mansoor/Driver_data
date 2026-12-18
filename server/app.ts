@@ -6,7 +6,7 @@ import {
   fetchMasterData,
   syncMasterDataWithGoogleOAuth,
   testGoogleSheetsConnection,
-} from './sheets';
+} from './sheets.js';
 import {
   claimInitialAdminPassword,
   createSessionToken,
@@ -20,7 +20,7 @@ import {
   validateWebhookUrl,
   verifyAdminPasscode,
   verifySessionToken,
-} from './store';
+} from './store.js';
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'application/pdf']);
 const ALLOWED_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.pdf']);

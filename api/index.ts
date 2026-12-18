@@ -1,5 +1,8 @@
-import { createApp } from '../server/app';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createApp } from '../server/app.js';
 
 const app = createApp();
 
-export default app;
+export default function handler(req: IncomingMessage, res: ServerResponse) {
+  return app(req as Parameters<typeof app>[0], res as Parameters<typeof app>[1]);
+}

@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getServerConfig, normalizeSheetTabInput, validateSpreadsheetId, validateWebhookUrl } from './store';
-import type { MasterDataResult, MasterRecord, ServerConfig, SheetTabTestResult } from './types';
+import { getServerConfig, normalizeSheetTabInput, validateSpreadsheetId, validateWebhookUrl } from './store.js';
+import type { MasterDataResult, MasterRecord, ServerConfig, SheetTabTestResult } from './types.js';
 
 interface CacheEntry {
   data: MasterDataResult;

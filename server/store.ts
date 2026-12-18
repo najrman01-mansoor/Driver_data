@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AdminConfigResponse, PublicAppConfig, ServerConfig } from './types';
+import type { AdminConfigResponse, PublicAppConfig, ServerConfig } from './types.js';
 
 const DEFAULT_SPREADSHEET_ID = '1kga-FXonzerd33X0zIp77dEDjAZLlMZvk0Y4GZ9Gu-Q';
 const DEFAULT_TEST_WEBHOOK_URL = 'https://finisher-pajamas-dipping.ngrok-free.dev/webhook/driver';
@@ -11,11 +11,17 @@ interface PersistedFileState {
   adminPasswordHash?: string;
 }
 
-// Ephemeral fallback signing key when SESSION_SECRET is not provided in env
+// Ephemeral fallback signing key when SESSION_SECRET and ADMIN_PASSCODE are not provided in env
 const RUNTIME_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getSessionSecret(): string {
-  return process.env.SESSION_SECRET?.trim() || RUNTIME_SESSION_SECRET;
+  const explicit = process.env.SESSION_SECRET?.trim();
+  if (explicit) return explicit;
+  const adminPass = process.env.ADMIN_PASSCODE?.trim();
+  if (adminPass) {
+    return crypto.createHmac('sha256', adminPass).update('shreeji-admin-session-key-v1').digest('hex');
+  }
+  return RUNTIME_SESSION_SECRET;
 }
 
 function getStoreFilePath(): string {

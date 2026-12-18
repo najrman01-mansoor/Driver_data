@@ -52,6 +52,7 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
   const [passcodeInput, setPasscodeInput] = useState('');
   const [confirmPasscodeInput, setConfirmPasscodeInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authLoadError, setAuthLoadError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
   // Config states
@@ -84,18 +85,48 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
     error?: string;
   } | null>(null);
 
+  const parseSafeJson = async <T,>(res: Response): Promise<{ data: T | null; rawText: string }> => {
+    const rawText = await res.text();
+    if (!rawText) return { data: null, rawText: '' };
+    try {
+      return { data: JSON.parse(rawText) as T, rawText };
+    } catch {
+      return { data: null, rawText };
+    }
+  };
+
   const checkAuthStatus = useCallback(async (currentToken: string | null) => {
+    setAuthLoadError(null);
     try {
       const headers: Record<string, string> = {};
       if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
       const res = await fetch('/api/admin/auth-status', { headers });
-      const json = (await res.json()) as { mode: 'login' | 'claim'; authenticated: boolean };
+      const { data: json, rawText } = await parseSafeJson<{
+        mode?: 'login' | 'claim';
+        authenticated?: boolean;
+        error?: string;
+      }>(res);
+
+      if (!res.ok || !json || (!json.mode && !json.authenticated)) {
+        const snippet = json?.error || rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+        setAuthLoadError(
+          `Backend API returned HTTP ${res.status}${snippet ? `: ${snippet}` : '.'} Ensure the server/API routes are deployed and running.`
+        );
+        setAuthMode('login');
+        return;
+      }
+
       if (json.authenticated) {
         setAuthMode('authenticated');
       } else {
-        setAuthMode(json.mode);
+        setAuthMode(json.mode || 'login');
       }
-    } catch {
+    } catch (err) {
+      setAuthLoadError(
+        err instanceof Error
+          ? `Unable to reach backend API (${err.message}).`
+          : 'Unable to reach backend API.'
+      );
       setAuthMode('login');
     }
   }, []);
@@ -154,13 +185,21 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: passcodeInput }),
       });
-      const json = (await res.json()) as { success?: boolean; token?: string; error?: string };
-      if (!res.ok || !json.success || !json.token) {
-        setAuthError(json.error || 'Unable to set administrator password.');
+      const { data: json, rawText } = await parseSafeJson<{
+        success?: boolean;
+        token?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok || !json?.success || !json?.token) {
+        const fallback = rawText
+          ? `Server error (HTTP ${res.status}): ${rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)}`
+          : `Unable to set administrator password (HTTP ${res.status}).`;
+        setAuthError(json?.error || fallback);
         return;
       }
       setPasscodeInput('');
       setConfirmPasscodeInput('');
+      setAuthLoadError(null);
       setToken(json.token);
       setAuthMode('authenticated');
     } catch {
@@ -184,12 +223,20 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passcode: passcodeInput }),
       });
-      const json = (await res.json()) as { success?: boolean; token?: string; error?: string };
-      if (!res.ok || !json.success || !json.token) {
-        setAuthError(json.error || 'Invalid administrator passcode.');
+      const { data: json, rawText } = await parseSafeJson<{
+        success?: boolean;
+        token?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok || !json?.success || !json?.token) {
+        const fallback = rawText
+          ? `Server error (HTTP ${res.status}): ${rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)}`
+          : `Invalid administrator passcode (HTTP ${res.status}).`;
+        setAuthError(json?.error || fallback);
         return;
       }
       setPasscodeInput('');
+      setAuthLoadError(null);
       setToken(json.token);
       setAuthMode('authenticated');
     } catch {
@@ -470,6 +517,22 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
               </p>
             </div>
           </div>
+
+          {authLoadError && (
+            <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A50016] flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{authLoadError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void checkAuthStatus(token)}
+                className="shrink-0 font-semibold underline hover:no-underline"
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
           {authMode === 'claim' ? (
             <form onSubmit={handleClaimPassword} className="mt-5 space-y-4">
