@@ -804,19 +804,34 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
                   </div>
                   <input
                     id="n8n-master-url"
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     value={config.n8nMasterDataWebhookUrl}
                     onChange={(e) => setConfig({ ...config, n8nMasterDataWebhookUrl: e.target.value })}
                     placeholder="Leave blank unless you built a separate GET webhook in n8n"
                     className="w-full min-h-[46px] px-3.5 py-2 border border-neutral-300 rounded-xl font-mono text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#A50016]"
                   />
-                  {config.n8nMasterDataWebhookUrl.trim() &&
-                    (config.n8nMasterDataWebhookUrl.trim() === config.testWebhookUrl.trim() ||
-                      config.n8nMasterDataWebhookUrl.trim() === config.prodWebhookUrl.trim()) && (
-                      <p className="text-xs font-medium text-amber-800 mt-1.5">
-                        Warning: This matches your POST dispatch submission webhook. Leave this field blank to read directly from Google Sheets.
-                      </p>
-                    )}
+                  {(() => {
+                    const norm = (u: string) => u.trim().replace(/\s+/g, '%20');
+                    const m = norm(config.n8nMasterDataWebhookUrl);
+                    const isDup =
+                      Boolean(m) &&
+                      (m === norm(config.testWebhookUrl) || m === norm(config.prodWebhookUrl));
+                    return isDup ? (
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
+                        <p className="text-xs font-medium text-amber-900">
+                          Warning: This matches your POST dispatch submission webhook. Leave this field blank to read directly from Google Sheets.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setConfig({ ...config, n8nMasterDataWebhookUrl: '' })}
+                          className="text-xs font-bold text-[#A50016] hover:underline shrink-0"
+                        >
+                          Remove Duplicate URL
+                        </button>
+                      </div>
+                    ) : null;
+                  })()}
                   <p className="text-xs text-neutral-500 mt-1">
                     Leave empty to connect directly via <code className="font-mono">GOOGLE_SERVICE_ACCOUNT_JSON</code>,{' '}
                     <code className="font-mono">GOOGLE_SHEETS_API_KEY</code>, or link sharing (&quot;Anyone with the link can view&quot;).
@@ -925,6 +940,29 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
                         </div>
                       )
                   )}
+                  {!sheetsResult.ok && sheetsResult.error?.includes('not authorized in Firebase Authentication') && (
+                    <div className="pt-2 border-t border-black/10 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof window !== 'undefined' && navigator.clipboard) {
+                            void navigator.clipboard.writeText(window.location.hostname);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-[#A50016]/30 bg-white text-[#820011] font-semibold hover:bg-neutral-50"
+                      >
+                        Copy Domain ({typeof window !== 'undefined' ? window.location.hostname : ''})
+                      </button>
+                      <a
+                        href="https://console.firebase.google.com/project/gen-lang-client-0962517445/authentication/settings"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-[#A50016] text-white font-semibold hover:bg-[#820011]"
+                      >
+                        Open Firebase Authorized Domains
+                      </a>
+                    </div>
+                  )}
                   {!sheetsResult.ok && sheetsResult.source === 'n8n_webhook' && (
                     <div className="pt-2 border-t border-black/10">
                       <button
@@ -1003,7 +1041,8 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
                   </label>
                   <input
                     id="wh-test-url"
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     value={config.testWebhookUrl}
                     onChange={(e) => setConfig({ ...config, testWebhookUrl: e.target.value })}
                     className="w-full min-h-[46px] px-3.5 py-2 border border-neutral-300 rounded-xl font-mono text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#A50016]"
@@ -1035,7 +1074,8 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
                   </label>
                   <input
                     id="wh-prod-url"
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     value={config.prodWebhookUrl}
                     onChange={(e) => setConfig({ ...config, prodWebhookUrl: e.target.value })}
                     placeholder="https://n8n.shreejidiagnostics.com/webhook/driver"

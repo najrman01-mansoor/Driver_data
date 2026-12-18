@@ -485,6 +485,25 @@ export function createApp(): express.Express {
       }
     }
 
+    const currentCfg = getServerConfig();
+    const nextMasterUrl =
+      typeof patch.n8nMasterDataWebhookUrl === 'string'
+        ? patch.n8nMasterDataWebhookUrl
+        : currentCfg.n8nMasterDataWebhookUrl;
+    const nextTestUrl =
+      typeof patch.testWebhookUrl === 'string' ? patch.testWebhookUrl : currentCfg.testWebhookUrl;
+    const nextProdUrl =
+      typeof patch.prodWebhookUrl === 'string' ? patch.prodWebhookUrl : currentCfg.prodWebhookUrl;
+
+    if (nextMasterUrl && (nextMasterUrl === nextTestUrl || nextMasterUrl === nextProdUrl)) {
+      res.status(400).json({
+        success: false,
+        error:
+          'Optional n8n Master Data Webhook URL cannot be the same as your POST dispatch submission webhook. Leave it blank to read directly from Google Sheets.',
+      });
+      return;
+    }
+
     if (body.webhookEnv === 'test' || body.webhookEnv === 'production') {
       patch.webhookEnv = body.webhookEnv;
     }
