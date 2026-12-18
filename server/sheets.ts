@@ -629,7 +629,10 @@ export async function syncMasterDataWithGoogleOAuth(
   };
 }
 
-export async function testGoogleSheetsConnection(overrides?: Partial<ServerConfig>): Promise<{
+export async function testGoogleSheetsConnection(
+  overrides?: Partial<ServerConfig>,
+  googleAccessToken?: string
+): Promise<{
   ok: boolean;
   source: string;
   driverTab: SheetTabTestResult;
@@ -687,6 +690,33 @@ export async function testGoogleSheetsConnection(overrides?: Partial<ServerConfi
     }
   }
 
+  let oauthFallbackError: string | null = null;
+  if (googleAccessToken?.trim() && !process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() && !process.env.GOOGLE_SHEETS_API_KEY?.trim()) {
+    try {
+      const synced = await syncMasterDataWithGoogleOAuth(googleAccessToken.trim(), cfg);
+      return {
+        ok: true,
+        source: 'google_oauth_sync',
+        driverTab: {
+          tabName: synced.driverTabResolved,
+          ok: true,
+          rowCount: synced.driverCount,
+          activeCount: synced.driverCount,
+          sampleNames: synced.drivers.slice(0, 5).map((d) => d.name),
+        },
+        clientTab: {
+          tabName: synced.clientTabResolved,
+          ok: true,
+          rowCount: synced.clientCount,
+          activeCount: synced.clientCount,
+          sampleNames: synced.clients.slice(0, 5).map((c) => c.name),
+        },
+      };
+    } catch (err) {
+      oauthFallbackError = err instanceof Error ? err.message : 'Google OAuth session failed.';
+    }
+  }
+
   let detectedSource = 'public_csv';
 
   const testTab = async (tabName: string, kind: 'driver' | 'client'): Promise<SheetTabTestResult> => {
@@ -702,13 +732,15 @@ export async function testGoogleSheetsConnection(overrides?: Partial<ServerConfi
         sampleNames: parsed.records.slice(0, 5).map((r) => r.name),
       };
     } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : 'Unable to read tab.';
+      const cleanMsg = rawMsg.replace(/^SPREADSHEET_PRIVATE:\s*/, '');
       return {
         tabName,
         ok: false,
         rowCount: 0,
         activeCount: 0,
         sampleNames: [],
-        error: err instanceof Error ? err.message : 'Unable to read tab.',
+        error: oauthFallbackError ? `${oauthFallbackError} (${cleanMsg})` : cleanMsg,
       };
     }
   };

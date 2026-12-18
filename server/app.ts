@@ -139,7 +139,12 @@ export function createApp(): express.Express {
   });
 
   app.post('/api/master-data/sync-google', async (req, res) => {
-    const googleToken = extractBearerToken(req);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const bodyToken =
+      typeof body.googleAccessToken === 'string'
+        ? body.googleAccessToken.replace(/^Bearer\s+/i, '').trim()
+        : '';
+    const googleToken = extractBearerToken(req) || bodyToken;
     if (!googleToken) {
       res.status(401).json({ success: false, error: 'Google access token required.' });
       return;
@@ -551,7 +556,11 @@ export function createApp(): express.Express {
       if (typeof body.n8nMasterDataWebhookUrl === 'string') {
         overrides.n8nMasterDataWebhookUrl = body.n8nMasterDataWebhookUrl;
       }
-      const result = await testGoogleSheetsConnection(overrides);
+      const rawGoogleToken =
+        typeof body.googleAccessToken === 'string'
+          ? body.googleAccessToken.replace(/^Bearer\s+/i, '').trim()
+          : undefined;
+      const result = await testGoogleSheetsConnection(overrides, rawGoogleToken);
       res.json({ success: result.ok, ...result });
     } catch (err) {
       res.status(502).json({
@@ -561,18 +570,33 @@ export function createApp(): express.Express {
     }
   });
 
-  app.post('/api/admin/refresh-master', requireAdmin, async (_req, res) => {
+  app.post('/api/admin/refresh-master', requireAdmin, async (req, res) => {
     try {
       clearMasterDataCache();
+      const body = (req.body || {}) as Record<string, unknown>;
+      const rawGoogleToken =
+        typeof body.googleAccessToken === 'string'
+          ? body.googleAccessToken.replace(/^Bearer\s+/i, '').trim()
+          : '';
+      if (
+        rawGoogleToken &&
+        !process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() &&
+        !process.env.GOOGLE_SHEETS_API_KEY?.trim()
+      ) {
+        const data = await syncMasterDataWithGoogleOAuth(rawGoogleToken);
+        res.json({ success: true, ...data });
+        return;
+      }
       const data = await fetchMasterData(true);
       res.json({
         success: true,
         ...data,
       });
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to refresh master data.';
       res.status(502).json({
         success: false,
-        error: err instanceof Error ? err.message : 'Failed to refresh master data.',
+        error: msg.replace(/^SPREADSHEET_PRIVATE:\s*/, ''),
       });
     }
   });

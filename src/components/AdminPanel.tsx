@@ -283,9 +283,16 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
           dateFormat: config.dateFormat,
         }),
       });
-      const json = (await res.json()) as { success?: boolean; config?: AdminConfigData; error?: string };
-      if (!res.ok || !json.success || !json.config) {
-        setSaveMessage({ type: 'error', text: json.error || 'Failed to save configuration.' });
+      const { data: json, rawText } = await parseSafeJson<{
+        success?: boolean;
+        config?: AdminConfigData;
+        error?: string;
+      }>(res);
+      if (!res.ok || !json?.success || !json?.config) {
+        setSaveMessage({
+          type: 'error',
+          text: json?.error || `Failed to save configuration (HTTP ${res.status}${rawText ? `: ${rawText.slice(0, 120)}` : ''}).`,
+        });
         return;
       }
       setConfig(json.config);
@@ -303,6 +310,7 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
     setTestingSheets(true);
     setSheetsResult(null);
     try {
+      const cachedGoogle = getCachedGoogleAccessToken();
       const res = await fetch('/api/admin/test-sheets', {
         method: 'POST',
         headers: {
@@ -317,15 +325,22 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
             overrideN8nMasterUrl !== undefined
               ? overrideN8nMasterUrl
               : config.n8nMasterDataWebhookUrl,
+          ...(cachedGoogle ? { googleAccessToken: cachedGoogle } : {}),
         }),
       });
-      const json = await res.json();
+      const { data: json, rawText } = await parseSafeJson<{
+        ok?: boolean;
+        source?: string;
+        driverTab?: SheetTabResult;
+        clientTab?: SheetTabResult;
+        error?: string;
+      }>(res);
       setSheetsResult({
-        ok: Boolean(json.ok),
-        source: json.source,
-        driverTab: json.driverTab,
-        clientTab: json.clientTab,
-        error: json.error,
+        ok: Boolean(json?.ok),
+        source: json?.source,
+        driverTab: json?.driverTab,
+        clientTab: json?.clientTab,
+        error: json?.error || (!res.ok ? `HTTP ${res.status}: ${rawText.slice(0, 140)}` : undefined),
       });
     } catch {
       setSheetsResult({ ok: false, error: 'Network error while testing Google Sheets.' });
@@ -339,18 +354,26 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
     setRefreshingMaster(true);
     setSaveMessage(null);
     try {
+      const cachedGoogle = getCachedGoogleAccessToken();
       const res = await fetch('/api/admin/refresh-master', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(cachedGoogle ? { googleAccessToken: cachedGoogle } : {}),
       });
-      const json = (await res.json()) as {
+      const { data: json, rawText } = await parseSafeJson<{
         success?: boolean;
         driverCount?: number;
         clientCount?: number;
         error?: string;
-      };
-      if (!res.ok || !json.success) {
-        setSaveMessage({ type: 'error', text: json.error || 'Failed to refresh master data.' });
+      }>(res);
+      if (!res.ok || !json?.success) {
+        setSaveMessage({
+          type: 'error',
+          text: json?.error || `Failed to refresh master data (HTTP ${res.status}${rawText ? `: ${rawText.slice(0, 120)}` : ''}).`,
+        });
         return;
       }
       setSaveMessage({
@@ -402,24 +425,39 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
         resp = await sendSyncRequest(refreshed.accessToken);
       }
 
-      const json = (await resp.json()) as {
+      const { data: json, rawText } = await parseSafeJson<{
         success?: boolean;
         driverCount?: number;
         clientCount?: number;
         driverTabResolved?: string;
         clientTabResolved?: string;
-        drivers?: Array<{ name: string }>;
-        clients?: Array<{ name: string }>;
+        drivers?: Array<{ id: string; name: string; subtitle?: string }>;
+        clients?: Array<{ id: string; name: string; subtitle?: string }>;
         error?: string;
-      };
+      }>(resp);
 
-      if (!resp.ok || !json.success) {
+      if (!resp.ok || !json?.success) {
         setSheetsResult({
           ok: false,
           source: 'google_oauth_sync',
-          error: json.error || 'Failed to sync from Google Sheets.',
+          error: json?.error || `Failed to sync from Google Sheets (HTTP ${resp.status}${rawText ? `: ${rawText.slice(0, 120)}` : ''}).`,
         });
         return;
+      }
+
+      if (typeof window !== 'undefined' && (json.drivers?.length || json.clients?.length)) {
+        try {
+          window.localStorage.setItem(
+            'shreeji_master_cache_v1',
+            JSON.stringify({
+              drivers: json.drivers || [],
+              clients: json.clients || [],
+              fetchedAt: new Date().toISOString(),
+            })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
       }
 
       setSheetsResult({
@@ -469,15 +507,22 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
         },
         body: JSON.stringify({ env, url: urlToTest }),
       });
-      const json = await res.json();
+      const { data: json, rawText } = await parseSafeJson<{
+        success?: boolean;
+        status?: number;
+        latencyMs?: number;
+        testedUrl?: string;
+        responsePreview?: string;
+        error?: string;
+      }>(res);
       setWebhookResult({
         env,
-        ok: Boolean(json.success),
-        status: json.status,
-        latencyMs: json.latencyMs,
-        testedUrl: json.testedUrl,
-        responsePreview: json.responsePreview,
-        error: json.error,
+        ok: Boolean(json?.success),
+        status: json?.status ?? res.status,
+        latencyMs: json?.latencyMs,
+        testedUrl: json?.testedUrl,
+        responsePreview: json?.responsePreview,
+        error: json?.error || (!res.ok ? `HTTP ${res.status}: ${rawText.slice(0, 140)}` : undefined),
       });
     } catch {
       setWebhookResult({
@@ -940,6 +985,20 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
                         </div>
                       )
                   )}
+                  {!sheetsResult.ok &&
+                    (sheetsResult.driverTab?.error?.includes('requires authentication') ||
+                      sheetsResult.clientTab?.error?.includes('requires authentication')) && (
+                      <div className="pt-2 border-t border-black/10 flex flex-wrap items-center gap-2">
+                        <GoogleSignInButton
+                          onClick={() => void handleAdminGoogleSync(true)}
+                          loading={googleSyncing}
+                          label="Sign in with Google & Sync Now"
+                        />
+                        <span className="text-[11px] text-neutral-700">
+                          Or set your Google Sheet Share to &quot;Anyone with the link (Viewer)&quot; for automatic driver access on Vercel.
+                        </span>
+                      </div>
+                    )}
                   {!sheetsResult.ok && sheetsResult.error?.includes('not authorized in Firebase Authentication') && (
                     <div className="pt-2 border-t border-black/10 flex flex-wrap items-center gap-2">
                       <button

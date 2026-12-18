@@ -94,24 +94,62 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
     };
   }, []);
 
+  const saveLocalMasterCache = (nextDrivers: MasterRecord[], nextClients: MasterRecord[]) => {
+    if (typeof window === 'undefined' || (nextDrivers.length === 0 && nextClients.length === 0)) return;
+    try {
+      window.localStorage.setItem(
+        'shreeji_master_cache_v1',
+        JSON.stringify({ drivers: nextDrivers, clients: nextClients, fetchedAt: new Date().toISOString() })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const readLocalMasterCache = (): { drivers: MasterRecord[]; clients: MasterRecord[] } | null => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem('shreeji_master_cache_v1');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { drivers?: MasterRecord[]; clients?: MasterRecord[] };
+      if (Array.isArray(parsed?.drivers) && Array.isArray(parsed?.clients) && (parsed.drivers.length > 0 || parsed.clients.length > 0)) {
+        return { drivers: parsed.drivers, clients: parsed.clients };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
   const syncWithGoogleToken = useCallback(async (accessToken: string) => {
     const res = await fetch('/api/master-data/sync-google', {
       method: 'POST',
       headers: {
+        'Content-Type': 'application/json',
         Authorization: `Bearer ${accessToken}`,
       },
+      body: JSON.stringify({ googleAccessToken: accessToken }),
     });
-    const json = (await res.json()) as {
+    const rawText = await res.text();
+    let json: {
       success?: boolean;
       drivers?: MasterRecord[];
       clients?: MasterRecord[];
       error?: string;
-    };
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Failed to sync spreadsheet with Google account.');
+    } = {};
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      json = {};
     }
-    setDrivers(json.drivers || []);
-    setClients(json.clients || []);
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || `Failed to sync spreadsheet with Google account (HTTP ${res.status}).`);
+    }
+    const nextDrivers = json.drivers || [];
+    const nextClients = json.clients || [];
+    setDrivers(nextDrivers);
+    setClients(nextClients);
+    saveLocalMasterCache(nextDrivers, nextClients);
     setMasterNeedsSetup(false);
     setMasterError(null);
   }, []);
@@ -132,26 +170,51 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
       }
 
       const res = await fetch(`/api/master-data${forceRefresh ? '?refresh=1' : ''}`);
-      const json = (await res.json()) as {
+      const rawText = await res.text();
+      let json: {
         success?: boolean;
         drivers?: MasterRecord[];
         clients?: MasterRecord[];
         error?: string;
         needsSetup?: boolean;
-      };
+      } = {};
+      try {
+        json = JSON.parse(rawText);
+      } catch {
+        json = {};
+      }
 
       if (!res.ok || !json.success) {
+        const localFallback = !forceRefresh ? readLocalMasterCache() : null;
+        if (localFallback) {
+          setDrivers(localFallback.drivers);
+          setClients(localFallback.clients);
+          setMasterNeedsSetup(false);
+          setMasterError(null);
+          return;
+        }
         setDrivers([]);
         setClients([]);
         setMasterNeedsSetup(Boolean(json.needsSetup));
-        setMasterError(json.error || 'Unable to load driver and hospital lists.');
+        setMasterError(json.error || `Unable to load driver and hospital lists (HTTP ${res.status}).`);
         return;
       }
 
-      setDrivers(json.drivers || []);
-      setClients(json.clients || []);
+      const nextDrivers = json.drivers || [];
+      const nextClients = json.clients || [];
+      setDrivers(nextDrivers);
+      setClients(nextClients);
+      saveLocalMasterCache(nextDrivers, nextClients);
     } catch {
-      setMasterError('Network error while loading Google Sheets lists. Tap Sync to retry.');
+      const localFallback = !forceRefresh ? readLocalMasterCache() : null;
+      if (localFallback) {
+        setDrivers(localFallback.drivers);
+        setClients(localFallback.clients);
+        setMasterNeedsSetup(false);
+        setMasterError(null);
+      } else {
+        setMasterError('Network error while loading Google Sheets lists. Tap Sync to retry.');
+      }
     } finally {
       setMasterLoading(false);
     }
@@ -474,7 +537,7 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
                   <div>
                     <p className="font-semibold text-sm">Connect Google Sheets to Load Drivers &amp; Hospitals</p>
                     <p className="mt-1">
-                      Sign in once with the Google account that has access to the Shreeji spreadsheet to sync active drivers and clients for all drivers.
+                      Sign in once with the Google account that has access to the Shreeji spreadsheet, or share the Google Sheet as &quot;Anyone with the link (Viewer)&quot; so every driver&apos;s phone loads lists automatically without signing in.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
