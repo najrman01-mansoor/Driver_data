@@ -84,16 +84,16 @@ Configure your **Respond to Webhook** node in n8n to return HTTP `200` with JSON
 3. Keep the build settings from `vercel.json`:
    - **Build Command:** `npm run build`
    - **Output Directory:** `dist`
-4. Add Environment Variables in **Vercel → Project Settings → Environment Variables**:
-   - `ADMIN_PASSCODE` (required for production)
+4. Add Environment Variables in **Vercel → Project Settings → Environment Variables** (select **Production**):
+   - `ADMIN_PASSCODE` (required for production admin login — redeploy after setting or changing)
    - `GOOGLE_SHEETS_ID` = `1kga-FXonzerd33X0zIp77dEDjAZLlMZvk0Y4GZ9Gu-Q`
    - `GOOGLE_CLIENT_MASTER_TAB` = `CLIENT MASTER`
    - `GOOGLE_DRIVER_DATA_TAB` = `DRIVER DATA`
-   - `GOOGLE_SERVICE_ACCOUNT_JSON` (or `N8N_MASTER_DATA_WEBHOOK_URL`)
+   - `GOOGLE_SERVICE_ACCOUNT_JSON` (or `N8N_MASTER_DATA_WEBHOOK_URL`, or share the sheet as "Anyone with the link → Viewer")
    - `N8N_WEBHOOK_ENV` = `test` (switch to `production` when live)
-   - `N8N_WEBHOOK_TEST_URL` = `https://finisher-pajamas-dipping.ngrok-free.dev/webhook/driver`
+   - `N8N_WEBHOOK_TEST_URL` = `https://finisher-pajamas-dipping.ngrok-free.dev/webhook/driver%20test`
    - `N8N_WEBHOOK_PROD_URL` = your live production n8n webhook URL
-5. Deploy. Vercel provides HTTPS automatically, enabling mobile `getUserMedia` camera access on Android and iOS, and `vercel.json` routes `/api/*` to `/api/index` and `?admin=1` to the SPA.
+5. Deploy. Vercel provides HTTPS automatically, enabling mobile `getUserMedia` camera access on Android and iOS, and `vercel.json` routes `/api/*` to `/api/index` and `?admin=1` to the SPA. Because Vercel serverless `/tmp` is ephemeral, always update `N8N_WEBHOOK_TEST_URL` / `N8N_WEBHOOK_PROD_URL` in Vercel Environment Variables and redeploy whenever you permanently change the webhook URL.
 
 ---
 

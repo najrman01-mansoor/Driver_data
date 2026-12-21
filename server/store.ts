@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { AdminConfigResponse, PublicAppConfig, ServerConfig } from './types.js';
 
 const DEFAULT_SPREADSHEET_ID = '1kga-FXonzerd33X0zIp77dEDjAZLlMZvk0Y4GZ9Gu-Q';
-const DEFAULT_TEST_WEBHOOK_URL = 'https://finisher-pajamas-dipping.ngrok-free.dev/webhook/driver';
+const DEFAULT_TEST_WEBHOOK_URL = 'https://finisher-pajamas-dipping.ngrok-free.dev/webhook/driver%20test';
 
 interface PersistedFileState {
   config?: Partial<ServerConfig>;
@@ -95,8 +95,8 @@ export function getServerConfig(): ServerConfig {
     driverDataTab: normalizeSheetTabInput(persisted.driverDataTab || '') || defaults.driverDataTab,
     n8nMasterDataWebhookUrl: persisted.n8nMasterDataWebhookUrl ?? defaults.n8nMasterDataWebhookUrl,
     webhookEnv: persisted.webhookEnv === 'production' || persisted.webhookEnv === 'test' ? persisted.webhookEnv : defaults.webhookEnv,
-    testWebhookUrl: persisted.testWebhookUrl ?? defaults.testWebhookUrl,
-    prodWebhookUrl: persisted.prodWebhookUrl ?? defaults.prodWebhookUrl,
+    testWebhookUrl: persisted.testWebhookUrl?.trim() ? persisted.testWebhookUrl.trim() : defaults.testWebhookUrl,
+    prodWebhookUrl: persisted.prodWebhookUrl?.trim() ? persisted.prodWebhookUrl.trim() : defaults.prodWebhookUrl,
     webhookMethod: persisted.webhookMethod === 'PUT' || persisted.webhookMethod === 'POST' ? persisted.webhookMethod : defaults.webhookMethod,
     companyName: persisted.companyName?.trim() || defaults.companyName,
     appTitle: persisted.appTitle?.trim() || defaults.appTitle,

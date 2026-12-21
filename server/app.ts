@@ -524,6 +524,26 @@ export function createApp(): express.Express {
       return;
     }
 
+    const nextWebhookEnv =
+      body.webhookEnv === 'test' || body.webhookEnv === 'production'
+        ? body.webhookEnv
+        : currentCfg.webhookEnv;
+
+    if (nextWebhookEnv === 'test' && !nextTestUrl) {
+      res.status(400).json({
+        success: false,
+        error: 'Test n8n Webhook URL cannot be empty while Test Endpoint is active.',
+      });
+      return;
+    }
+    if (nextWebhookEnv === 'production' && !nextProdUrl) {
+      res.status(400).json({
+        success: false,
+        error: 'Production n8n Webhook URL cannot be empty while Production Endpoint is active.',
+      });
+      return;
+    }
+
     if (body.webhookEnv === 'test' || body.webhookEnv === 'production') {
       patch.webhookEnv = body.webhookEnv;
     }
@@ -551,6 +571,7 @@ export function createApp(): express.Express {
 
     res.json({
       success: true,
+      isVercel: Boolean(process.env.VERCEL),
       config: getAdminConfigResponse(),
     });
   });
@@ -704,6 +725,16 @@ export function createApp(): express.Express {
 
       const latencyMs = Date.now() - startedAt;
       const bodyText = await resp.text();
+      let errorMsg: string | undefined;
+      if (!resp.ok) {
+        if (resp.status === 404 && bodyText.includes('is not registered')) {
+          errorMsg = `n8n webhook returned HTTP 404: workflow is not registered for ${cfg.webhookMethod} on this path. Activate the workflow in n8n or verify the exact webhook path.`;
+        } else if (bodyText.trimStart().startsWith('<!DOCTYPE') || bodyText.trimStart().startsWith('<html')) {
+          errorMsg = `Webhook tunnel returned an HTML error page (HTTP ${resp.status}). Verify ngrok and n8n are running.`;
+        } else {
+          errorMsg = `Endpoint responded with HTTP ${resp.status}.`;
+        }
+      }
 
       res.json({
         success: resp.ok,
@@ -711,7 +742,7 @@ export function createApp(): express.Express {
         latencyMs,
         testedUrl: urlCheck.normalized,
         responsePreview: bodyText.slice(0, 400),
-        error: resp.ok ? undefined : `Endpoint responded with HTTP ${resp.status}.`,
+        error: errorMsg,
       });
     } catch (err) {
       res.status(502).json({
