@@ -410,7 +410,14 @@ export function createApp(): express.Express {
     });
   });
 
-  // --- Admin Auth Routes ---
+  // --- Admin Auth Routes (never cache auth/config responses on edge/CDN) ---
+  app.use('/api/admin', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
+
   app.get('/api/admin/auth-status', (req, res) => {
     const token = extractBearerToken(req);
     res.json({
@@ -433,7 +440,11 @@ export function createApp(): express.Express {
   app.post('/api/admin/login', (req, res) => {
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
     if (!passcode || !verifyAdminPasscode(passcode)) {
-      res.status(401).json({ success: false, error: 'Invalid administrator passcode.' });
+      res.status(401).json({
+        success: false,
+        error:
+          'Invalid administrator passcode. On Vercel, verify ADMIN_PASSCODE in Project Settings → Environment Variables and redeploy after changing it.',
+      });
       return;
     }
     const token = createSessionToken();
@@ -714,8 +725,15 @@ export function createApp(): express.Express {
 
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     if (req.path.startsWith('/api/')) {
+      const statusCandidate =
+        typeof err === 'object' && err !== null && 'status' in err
+          ? Number((err as { status?: unknown }).status)
+          : 500;
+      const status = Number.isFinite(statusCandidate) && statusCandidate >= 400 && statusCandidate < 600
+        ? statusCandidate
+        : 500;
       const msg = err instanceof Error ? err.message : 'Unexpected server error.';
-      res.status(500).json({ success: false, error: msg });
+      res.status(status).json({ success: false, error: msg });
       return;
     }
     next(err);

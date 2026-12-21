@@ -14,10 +14,17 @@ interface PersistedFileState {
 // Ephemeral fallback signing key when SESSION_SECRET and ADMIN_PASSCODE are not provided in env
 const RUNTIME_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
+export function getEnvAdminPasscode(): string {
+  const raw = process.env.ADMIN_PASSCODE?.trim() || '';
+  if (!raw) return '';
+  // Unwrap accidental matching quotes copied into hosting environment variables (e.g. "secret")
+  return raw.replace(/^(['"])(.*)\1$/, '$2').trim();
+}
+
 function getSessionSecret(): string {
   const explicit = process.env.SESSION_SECRET?.trim();
   if (explicit) return explicit;
-  const adminPass = process.env.ADMIN_PASSCODE?.trim();
+  const adminPass = getEnvAdminPasscode();
   if (adminPass) {
     return crypto.createHmac('sha256', adminPass).update('shreeji-admin-session-key-v1').digest('hex');
   }
@@ -116,7 +123,7 @@ export function getAdminConfigResponse(): AdminConfigResponse {
   return {
     ...cfg,
     credentialsStatus: {
-      hasAdminEnvPasscode: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+      hasAdminEnvPasscode: Boolean(getEnvAdminPasscode()),
       hasServiceAccountJson: Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim()),
       hasSheetsApiKey: Boolean(process.env.GOOGLE_SHEETS_API_KEY?.trim()),
       hasN8nMasterWebhook: Boolean(cfg.n8nMasterDataWebhookUrl?.trim()),
@@ -173,8 +180,7 @@ export function constantTimeEquals(a: string, b: string): boolean {
 }
 
 export function getAdminAuthMode(): 'login' | 'claim' {
-  const envPass = process.env.ADMIN_PASSCODE?.trim();
-  if (envPass) {
+  if (getEnvAdminPasscode()) {
     return 'login';
   }
   const persisted = readPersistedState();
@@ -185,7 +191,7 @@ export function getAdminAuthMode(): 'login' | 'claim' {
 }
 
 export function claimInitialAdminPassword(password: string): { ok: boolean; error?: string } {
-  if (process.env.ADMIN_PASSCODE?.trim()) {
+  if (getEnvAdminPasscode()) {
     return { ok: false, error: 'Admin passcode is managed by server environment configuration.' };
   }
   const state = readPersistedState();
@@ -203,15 +209,28 @@ export function claimInitialAdminPassword(password: string): { ok: boolean; erro
 }
 
 export function verifyAdminPasscode(input: string): boolean {
-  const envPass = process.env.ADMIN_PASSCODE?.trim();
+  const trimmedInput = input.trim();
+  const envPass = getEnvAdminPasscode();
   if (envPass) {
-    return constantTimeEquals(input, envPass);
+    if (constantTimeEquals(input, envPass)) {
+      return true;
+    }
+    if (trimmedInput && trimmedInput !== input) {
+      return constantTimeEquals(trimmedInput, envPass);
+    }
+    return false;
   }
   const state = readPersistedState();
   if (!state.adminPasswordHash) {
     return false;
   }
-  return verifyPasswordHash(input, state.adminPasswordHash);
+  if (verifyPasswordHash(input, state.adminPasswordHash)) {
+    return true;
+  }
+  if (trimmedInput && trimmedInput !== input) {
+    return verifyPasswordHash(trimmedInput, state.adminPasswordHash);
+  }
+  return false;
 }
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;

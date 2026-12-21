@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   Database,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   LogOut,
@@ -51,6 +53,7 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
   // Auth form states
   const [passcodeInput, setPasscodeInput] = useState('');
   const [confirmPasscodeInput, setConfirmPasscodeInput] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoadError, setAuthLoadError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -58,6 +61,7 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
   // Config states
   const [config, setConfig] = useState<AdminConfigData | null>(null);
   const [configLoading, setConfigLoading] = useState(false);
+  const [configLoadError, setConfigLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -100,7 +104,7 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
     try {
       const headers: Record<string, string> = {};
       if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
-      const res = await fetch('/api/admin/auth-status', { headers });
+      const res = await fetch('/api/admin/auth-status', { headers, cache: 'no-store' });
       const { data: json, rawText } = await parseSafeJson<{
         mode?: 'login' | 'claim';
         authenticated?: boolean;
@@ -132,8 +136,8 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
   }, []);
 
   useEffect(() => {
-    void checkAuthStatus(token);
-  }, [checkAuthStatus, token]);
+    void checkAuthStatus(null);
+  }, [checkAuthStatus]);
 
   useEffect(() => {
     return subscribeGoogleAuth((user) => {
@@ -143,19 +147,36 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
 
   const loadAdminConfig = useCallback(async (bearerToken: string) => {
     setConfigLoading(true);
+    setConfigLoadError(null);
     try {
       const res = await fetch('/api/admin/config', {
         headers: { Authorization: `Bearer ${bearerToken}` },
+        cache: 'no-store',
       });
       if (res.status === 401) {
         setToken(null);
         setAuthMode('login');
+        setAuthError(
+          'Your admin session could not be verified across server instances. Please sign in again (and confirm ADMIN_PASSCODE or SESSION_SECRET is set in Vercel Environment Variables).'
+        );
         return;
       }
-      const json = (await res.json()) as { success?: boolean; config?: AdminConfigData };
-      if (json.success && json.config) {
-        setConfig(json.config);
+      const { data: json, rawText } = await parseSafeJson<{
+        success?: boolean;
+        config?: AdminConfigData;
+        error?: string;
+      }>(res);
+      if (!res.ok || !json?.success || !json.config) {
+        setConfigLoadError(
+          json?.error || `Failed to load admin configuration (HTTP ${res.status}${rawText ? `: ${rawText.slice(0, 120)}` : ''}).`
+        );
+        return;
       }
+      setConfig(json.config);
+    } catch (err) {
+      setConfigLoadError(
+        err instanceof Error ? `Network error loading config: ${err.message}` : 'Network error loading admin configuration.'
+      );
     } finally {
       setConfigLoading(false);
     }
@@ -249,6 +270,7 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
   const handleLogout = () => {
     setToken(null);
     setConfig(null);
+    setConfigLoadError(null);
     setSaveMessage(null);
     setSheetsResult(null);
     setWebhookResult(null);
@@ -597,16 +619,27 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
                 <label htmlFor="claim-pass" className="block text-sm font-semibold text-neutral-800 mb-1.5">
                   New Admin Password (min 8 characters)
                 </label>
-                <input
-                  id="claim-pass"
-                  type="password"
-                  required
-                  minLength={8}
-                  value={passcodeInput}
-                  onChange={(e) => setPasscodeInput(e.target.value)}
-                  className="w-full min-h-[48px] px-4 py-2.5 border border-neutral-300 rounded-xl text-[15px] focus:outline-none focus:ring-2 focus:ring-[#A50016]"
-                  placeholder="Enter strong password"
-                />
+                <div className="relative">
+                  <input
+                    id="claim-pass"
+                    type={showPasscode ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={passcodeInput}
+                    onChange={(e) => setPasscodeInput(e.target.value)}
+                    className="w-full min-h-[48px] pl-4 pr-11 py-2.5 border border-neutral-300 rounded-xl text-[15px] focus:outline-none focus:ring-2 focus:ring-[#A50016]"
+                    placeholder="Enter strong password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasscode((prev) => !prev)}
+                    aria-label={showPasscode ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-neutral-800 p-1"
+                  >
+                    {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -615,9 +648,10 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
                 </label>
                 <input
                   id="claim-confirm"
-                  type="password"
+                  type={showPasscode ? 'text' : 'password'}
                   required
                   minLength={8}
+                  autoComplete="new-password"
                   value={confirmPasscodeInput}
                   onChange={(e) => setConfirmPasscodeInput(e.target.value)}
                   className="w-full min-h-[48px] px-4 py-2.5 border border-neutral-300 rounded-xl text-[15px] focus:outline-none focus:ring-2 focus:ring-[#A50016]"
@@ -646,15 +680,26 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
                 <label htmlFor="admin-pass" className="block text-sm font-semibold text-neutral-800 mb-1.5">
                   Administrator Passcode
                 </label>
-                <input
-                  id="admin-pass"
-                  type="password"
-                  required
-                  value={passcodeInput}
-                  onChange={(e) => setPasscodeInput(e.target.value)}
-                  className="w-full min-h-[48px] px-4 py-2.5 border border-neutral-300 rounded-xl text-[15px] focus:outline-none focus:ring-2 focus:ring-[#A50016]"
-                  placeholder="Enter passcode"
-                />
+                <div className="relative">
+                  <input
+                    id="admin-pass"
+                    type={showPasscode ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={passcodeInput}
+                    onChange={(e) => setPasscodeInput(e.target.value)}
+                    className="w-full min-h-[48px] pl-4 pr-11 py-2.5 border border-neutral-300 rounded-xl text-[15px] focus:outline-none focus:ring-2 focus:ring-[#A50016]"
+                    placeholder="Enter passcode"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasscode((prev) => !prev)}
+                    aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-neutral-800 p-1"
+                  >
+                    {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               {authError && <p className="text-xs font-medium text-[#A50016]">{authError}</p>}
@@ -723,7 +768,23 @@ export function AdminPanel({ onExitAdmin, onConfigUpdated }: AdminPanelProps) {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        {configLoading || !config ? (
+        {configLoadError ? (
+          <div className="bg-white border border-red-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-[#820011]">
+            <div className="flex items-start gap-2.5">
+              <XCircle className="w-5 h-5 text-[#A50016] shrink-0 mt-0.5" />
+              <span>{configLoadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (token) void loadAdminConfig(token);
+              }}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#A50016] text-white text-xs font-semibold hover:bg-[#820011] shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        ) : configLoading || !config ? (
           <div className="bg-white border border-neutral-200 rounded-2xl p-10 flex items-center justify-center gap-3 text-sm text-neutral-600">
             <Loader2 className="w-5 h-5 animate-spin text-[#A50016]" />
             <span>Loading configuration...</span>
