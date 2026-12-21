@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, RefreshCw, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 import type { MasterRecord } from '../types/dispatch';
 
 interface SearchableSelectProps {
@@ -83,28 +83,11 @@ export function SearchableSelect({
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="flex items-center justify-between gap-2 mb-1.5">
+      <div className="mb-1.5">
         <label htmlFor={id} className="block text-sm font-semibold text-neutral-800">
           {label}
           {required && <span className="text-[#A50016] ml-1" aria-hidden="true">*</span>}
         </label>
-        <div className="flex items-center gap-2 text-xs text-neutral-500 tabular-nums">
-          {!loading && items.length > 0 && (
-            <span>{items.length.toLocaleString('en-IN')} active</span>
-          )}
-          {onRefresh && (
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={loading}
-              className="inline-flex items-center gap-1 text-neutral-600 hover:text-[#A50016] disabled:opacity-50 py-1 px-1.5 rounded-md transition-colors whitespace-nowrap"
-              title={`Refresh ${label} list`}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Sync</span>
-            </button>
-          )}
-        </div>
       </div>
 
       <button

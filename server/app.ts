@@ -220,14 +220,18 @@ export function createApp(): express.Express {
         return;
       }
 
-      const qty = Number(receivedQuantityRaw);
-      if (!Number.isFinite(qty) || qty <= 0) {
-        res.status(400).json({ success: false, error: 'Received quantity must be a valid number greater than zero.' });
-        return;
-      }
-      if (receivedUnit !== 'mCi' && receivedUnit !== 'Dose') {
-        res.status(400).json({ success: false, error: 'Unit must be either mCi or Dose.' });
-        return;
+      const hasQuantity = receivedQuantityRaw.length > 0;
+      let qty: number | null = null;
+      if (hasQuantity) {
+        qty = Number(receivedQuantityRaw);
+        if (!Number.isFinite(qty) || qty <= 0) {
+          res.status(400).json({ success: false, error: 'Received quantity must be a valid number greater than zero.' });
+          return;
+        }
+        if (receivedUnit !== 'mCi' && receivedUnit !== 'Dose') {
+          res.status(400).json({ success: false, error: 'Unit must be either mCi or Dose.' });
+          return;
+        }
       }
 
       let selectedDocTypes: string[] = [];
@@ -295,9 +299,9 @@ export function createApp(): express.Express {
         outboundForm.append('driver_name', driverName);
         outboundForm.append('hospital_name', hospitalName);
         outboundForm.append('document_types', JSON.stringify(selectedDocTypes));
-        outboundForm.append('received_quantity', String(qty));
-        outboundForm.append('received_unit', receivedUnit);
-        outboundForm.append('received_quantity_display', `${qty} ${receivedUnit}`);
+        outboundForm.append('received_quantity', qty !== null ? String(qty) : '');
+        outboundForm.append('received_unit', qty !== null ? receivedUnit : '');
+        outboundForm.append('received_quantity_display', qty !== null ? `${qty} ${receivedUnit}` : '');
         outboundForm.append('remarks', remarks);
         outboundForm.append('submission_timestamp', submissionTimestamp);
         outboundForm.append('timezone', timezone);

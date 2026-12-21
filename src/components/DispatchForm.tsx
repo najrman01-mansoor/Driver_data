@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Calendar,
   CheckCircle2,
-  FileCheck2,
   Loader2,
   Send,
   ShieldAlert,
@@ -323,9 +322,11 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
       }
     }
 
-    const numQty = Number(quantity);
-    if (!quantity.trim() || !Number.isFinite(numQty) || numQty <= 0) {
-      nextErrors.quantity = 'Please enter a valid received quantity greater than zero.';
+    if (quantity.trim()) {
+      const numQty = Number(quantity);
+      if (!Number.isFinite(numQty) || numQty <= 0) {
+        nextErrors.quantity = 'Please enter a valid received quantity greater than zero.';
+      }
     }
 
     setErrors(nextErrors);
@@ -372,8 +373,9 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
       formData.append('driver_name', driverName.trim());
       formData.append('hospital_name', hospitalName.trim());
       formData.append('document_types', JSON.stringify(activeDocDefs.map((d) => d.shortLabel)));
-      formData.append('received_quantity', String(Number(quantity)));
-      formData.append('received_unit', unit);
+      const hasQuantity = quantity.trim().length > 0;
+      formData.append('received_quantity', hasQuantity ? String(Number(quantity)) : '');
+      formData.append('received_unit', hasQuantity ? unit : '');
       formData.append('remarks', remarks.trim());
       formData.append('submission_timestamp', istNow.isoIST);
       formData.append('timezone', publicConfig.timezone || 'Asia/Kolkata');
@@ -487,10 +489,9 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Primary Mobile-First Entry Form */}
-          <div className="lg:col-span-7 bg-white border border-neutral-200 rounded-2xl p-5 sm:p-7 shadow-xs">
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        {/* Primary Mobile-First Entry Form */}
+        <div className="bg-white border border-neutral-200 rounded-2xl p-5 sm:p-7 shadow-xs">
             <div className="pb-5 border-b border-neutral-100">
               <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-neutral-900">
                 {publicConfig.appTitle}
@@ -557,15 +558,10 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
             <form onSubmit={handleReviewBeforeSubmit} noValidate className="mt-6 space-y-6">
               {/* A. Dispatch Date */}
               <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label htmlFor="dispatch-date" className="block text-sm font-semibold text-neutral-800">
-                    Dispatch Date
-                    <span className="text-[#A50016] ml-1" aria-hidden="true">*</span>
-                  </label>
-                  <span className="text-xs text-neutral-500 font-mono tabular-nums">
-                    Format: DD-MM-YYYY
-                  </span>
-                </div>
+                <label htmlFor="dispatch-date" className="block text-sm font-semibold text-neutral-800 mb-1.5">
+                  Dispatch Date
+                  <span className="text-[#A50016] ml-1" aria-hidden="true">*</span>
+                </label>
 
                 <div
                   onClick={() => {
@@ -689,8 +685,7 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
               {/* F. Received Quantity & Unit */}
               <div>
                 <label htmlFor="received-quantity" className="block text-sm font-semibold text-neutral-800 mb-1.5">
-                  Received Quantity
-                  <span className="text-[#A50016] ml-1" aria-hidden="true">*</span>
+                  Received Quantity <span className="font-normal text-neutral-500">(Optional)</span>
                 </label>
 
                 <div className="grid grid-cols-12 gap-3">
@@ -772,78 +767,6 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
                 </button>
               </div>
             </form>
-          </div>
-
-          {/* Desktop Right-Hand Summary Panel (stacks cleanly below on mobile) */}
-          <aside className="lg:col-span-5 space-y-5 lg:sticky lg:top-24">
-            <div className="bg-white border border-neutral-200 rounded-2xl p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-2 pb-4 border-b border-neutral-100">
-                <h2 className="font-display text-base font-bold text-neutral-900">
-                  Dispatch Summary
-                </h2>
-                <span className="text-xs font-mono text-neutral-500 tabular-nums">
-                  {submissionId}
-                </span>
-              </div>
-
-              <dl className="mt-4 space-y-3.5 text-sm">
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="text-neutral-500">Dispatch Date</dt>
-                  <dd className="font-mono font-semibold text-neutral-900 tabular-nums text-right">
-                    {indianDateDisplay}
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="text-neutral-500">Driver</dt>
-                  <dd className="font-medium text-neutral-900 text-right">
-                    {driverName || <span className="text-neutral-400">Not selected</span>}
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="text-neutral-500">Hospital / Client</dt>
-                  <dd className="font-medium text-neutral-900 text-right max-w-[60%] break-words">
-                    {hospitalName || <span className="text-neutral-400">Not selected</span>}
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="text-neutral-500">Received Quantity</dt>
-                  <dd className="font-semibold text-neutral-900 tabular-nums text-right">
-                    {formattedQuantityPreview || <span className="text-neutral-400 font-normal">Pending</span>}
-                  </dd>
-                </div>
-                <div className="pt-3 border-t border-neutral-100">
-                  <dt className="text-neutral-500 mb-2">Attached Documents</dt>
-                  {activeDocDefs.length === 0 ? (
-                    <dd className="text-neutral-400 text-xs">No document types selected yet.</dd>
-                  ) : (
-                    <dd className="space-y-2">
-                      {activeDocDefs.map((def) => {
-                        const att = attachments[def.key];
-                        return (
-                          <div
-                            key={def.key}
-                            className="flex items-center justify-between gap-2 text-xs py-1.5 px-3 rounded-lg bg-neutral-50 border border-neutral-200/80"
-                          >
-                            <span className="font-semibold text-neutral-800 flex items-center gap-1.5">
-                              <FileCheck2
-                                className={`w-4 h-4 ${
-                                  att ? 'text-emerald-600' : 'text-neutral-400'
-                                }`}
-                              />
-                              {def.shortLabel}
-                            </span>
-                            <span className="text-neutral-500 font-mono truncate max-w-[55%]">
-                              {att ? att.file.name : 'Pending attachment'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </dd>
-                  )}
-                </div>
-              </dl>
-            </div>
-          </aside>
         </div>
       </main>
 
@@ -880,12 +803,14 @@ export function DispatchForm({ publicConfig }: DispatchFormProps) {
                 <span className="text-neutral-500">Hospital / Client</span>
                 <span className="font-semibold text-neutral-900 text-right">{hospitalName}</span>
               </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-neutral-500">Received Quantity</span>
-                <span className="font-semibold text-[#A50016] tabular-nums">
-                  {Number(quantity)} {unit}
-                </span>
-              </div>
+              {quantity.trim() && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-neutral-500">Received Quantity</span>
+                  <span className="font-semibold text-[#A50016] tabular-nums">
+                    {Number(quantity)} {unit}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between gap-3">
                 <span className="text-neutral-500">Documents</span>
                 <span className="font-medium text-neutral-900 text-right">
